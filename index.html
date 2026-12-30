@@ -32,6 +32,15 @@
   .chip:has(:checked) .dot, li .dot, .pop .dot { background: var(--c); }
   .dot.soon, .chip:has(:checked) .dot.soon { background: #fff; border-style: dashed; }
 
+  .mk { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 3px solid var(--c); background: #fff; overflow: hidden;
+        box-shadow: 0 1px 3px rgb(0 0 0 / .4); font-weight: 700; color: var(--c); }
+  .mk:hover, .mk:focus-visible { z-index: 1; }
+  .mk.soon { border-style: dashed; }
+  .mk img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .far .mk { width: 14px; height: 14px; border: 2px solid #fff; background: var(--c); font-size: 0; }
+  .far .mk.soon { border: 2px dashed var(--c); background: #fff; }
+  .far .mk img { display: none; }
+
   #panel { grid-area: panel; border-radius: 12px; overflow: hidden; }
   #panel summary { padding: 12px 16px; font-weight: 600; cursor: pointer; }
   #near { padding: 0 16px 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: #5f6368; }
@@ -106,6 +115,7 @@ const CITIES = { // id: [label, centre, zoom]
 };
 // shortcut: straight-line distance at 80 m/min, not street routing; swap in a routing API if walk times need to be exact.
 const WALK = 80;
+const NEAR = 13.5; // zoom at which dots become logos
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -132,30 +142,32 @@ try {
   throw e;
 }
 
-// Upcoming sites: dashed ring in the category colour (circle layers cannot dash their stroke).
-for (const [id, [, c]] of Object.entries(CATS)) {
-  const ctx = el('canvas', { width: 36, height: 36 }).getContext('2d');
-  ctx.arc(18, 18, 13, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
-  ctx.setLineDash([6, 4]); ctx.lineWidth = 4; ctx.strokeStyle = c; ctx.stroke();
-  map.addImage('soon-' + id, ctx.getImageData(0, 0, 36, 36), { pixelRatio: 2 });
-}
 map.addSource('places', { type: 'geojson', data: fc([]) });
 map.addSource('origin', { type: 'geojson', data: fc([]) });
 map.addLayer({ id: 'radius', type: 'fill', source: 'origin', paint: { 'fill-color': '#1a73e8', 'fill-opacity': 0.1 } });
 map.addLayer({ id: 'radius-edge', type: 'line', source: 'origin', paint: { 'line-color': '#1a73e8', 'line-width': 1.5 } });
-map.addLayer({ id: 'open', type: 'circle', source: 'places', filter: ['!', ['has', 'opens']], paint: {
-  'circle-radius': 7, 'circle-color': colour, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
-map.addLayer({ id: 'soon', type: 'symbol', source: 'places', filter: ['has', 'opens'], layout: {
-  'icon-image': ['concat', 'soon-', ['get', 'cat']], 'icon-allow-overlap': true } });
 map.addLayer({ id: 'labels', type: 'symbol', source: 'places', layout: {
-  'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.9] },
+  'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-anchor': 'top',
+  'text-offset': ['step', ['zoom'], ['literal', [0, 0.8]], NEAR, ['literal', [0, 1.6]]] },
   paint: { 'text-color': colour, 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
 
-const popup = new maplibregl.Popup({ closeOnClick: false, maxWidth: '300px', offset: 10 });
+const popup = new maplibregl.Popup({ closeOnClick: false, maxWidth: '300px', offset: 18 });
 const pin = new maplibregl.Marker({ draggable: true, color: '#1a73e8' });
 let origin = null, shown = [];
 const ll = p => [p.lng, p.lat];
 const link = (text, href) => /^https?:\/\//.test(href || '') ? el('a', { href, target: '_blank', rel: 'noopener', textContent: text }) : '';
+
+// One logo marker per place: ring in the category colour, dashed if not open yet, shrinking to a dot when zoomed out.
+// shortcut: logos are favicons hotlinked from Google's favicon service, keyed on each place's url; commit image files if they need to be crisp or the service goes away.
+const markers = places.map(p => {
+  const b = el('button', { className: p.opens ? 'mk soon' : 'mk', title: p.name, onclick: e => { e.stopPropagation(); show(p); } },
+    el('img', { alt: '', src: 'https://www.google.com/s2/favicons?sz=64&domain=' + ((p.url || '').split('/')[2] ?? ''),
+      onerror: e => e.target.replaceWith(p.name[0]) }));
+  b.style.setProperty('--c', CATS[p.cat][1]);
+  return new maplibregl.Marker({ element: b }).setLngLat(ll(p));
+});
+const setFar = () => $('map').classList.toggle('far', map.getZoom() < NEAR);
+map.on('zoom', setFar); setFar();
 
 function show(p, fly) {
   popup.setLngLat(ll(p)).setDOMContent(el('div', { className: 'pop' },
@@ -196,9 +208,10 @@ function applyFilters() {
   const on = id => $('layer-' + id).checked;
   shown = places.filter(p => on(p.cat) && (on('soon') || !p.opens) &&
     (!q || `${p.name} ${p.address} ${p.note || ''}`.toLowerCase().includes(q)));
+  places.forEach((p, i) => shown.includes(p) ? markers[i].addTo(map) : markers[i].remove());
   map.getSource('places').setData(fc(shown.map(p => ({ type: 'Feature',
     geometry: { type: 'Point', coordinates: ll(p) },
-    properties: { i: places.indexOf(p), cat: p.cat, ...(p.opens && { opens: p.opens }), label: p.name + (p.opens ? ` · ${p.opens}` : '') } }))));
+    properties: { i: places.indexOf(p), cat: p.cat, label: p.name + (p.opens ? ` · ${p.opens}` : '') } }))));
   renderList();
 }
 
@@ -231,15 +244,13 @@ pin.on('dragend', () => setOrigin(pin.getLngLat()));
 locate.on('geolocate', e => setOrigin(new maplibregl.LngLat(e.coords.longitude, e.coords.latitude)));
 map.on('moveend', renderList);
 map.on('click', e => {
-  const [hit] = map.queryRenderedFeatures(e.point, { layers: ['open', 'soon', 'labels'] });
+  const [hit] = map.queryRenderedFeatures(e.point, { layers: ['labels'] });
   if (hit) show(places[hit.properties.i]);
   else if (popup.isOpen()) popup.remove();
   else setOrigin(e.lngLat);
 });
-for (const id of ['open', 'soon', 'labels']) {
-  map.on('mouseenter', id, () => map.getCanvas().style.cursor = 'pointer');
-  map.on('mouseleave', id, () => map.getCanvas().style.cursor = '');
-}
+map.on('mouseenter', 'labels', () => map.getCanvas().style.cursor = 'pointer');
+map.on('mouseleave', 'labels', () => map.getCanvas().style.cursor = '');
 
 $('panel').open = matchMedia('(min-width: 701px)').matches;
 applyFilters();
