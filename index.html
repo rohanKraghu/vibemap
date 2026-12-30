@@ -20,8 +20,7 @@
   #q { flex: 1; min-width: 0; border: 0; outline: 0; font: inherit; font-size: 16px; padding: 8px 0; background: none; }
   #search:has(#q:focus-visible), .chip:has(:focus-visible) { outline: 2px solid #1a73e8; outline-offset: 1px; }
   button, select { font: inherit; color: inherit; cursor: pointer; }
-  #cities button { border: 0; background: #f1f3f4; border-radius: 16px; padding: 6px 10px; }
-  #cities button:hover { background: #e2e5e8; }
+  #city { border: 0; background: #f1f3f4; border-radius: 16px; padding: 6px 8px; max-width: 8.5em; }
 
   #layers { grid-area: layers; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
   .chip { display: flex; align-items: center; gap: 6px; border-radius: 16px; padding: 6px 12px 6px 10px;
@@ -29,13 +28,16 @@
   .chip:has(:checked) { color: inherit; }
   .chip input { position: absolute; opacity: 0; }
   .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--c, #5f6368); flex: none; }
-  .chip:has(:checked) .dot, li .dot, .pop .dot { background: var(--c); }
+  .chip:has(:checked) .dot, li .dot, .pop .dot { background: var(--c, #5f6368); }
   .dot.soon, .chip:has(:checked) .dot.soon { background: #fff; border-style: dashed; }
 
-  .mk { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 3px solid var(--c); background: #fff; overflow: hidden;
+  .mk { --s: 30px; width: var(--s); height: var(--s); padding: 0; border-radius: 50%; border: 3px solid var(--c); background: #fff; overflow: hidden;
         box-shadow: 0 1px 3px rgb(0 0 0 / .4); font-weight: 700; color: var(--c); }
   .mk:hover, .mk:focus-visible { z-index: 1; }
   .mk.soon { border-style: dashed; }
+  .mk.fav { outline: 3px solid #fbbc04; }
+  .mk.seen { opacity: .55; }
+  .sized .mk { --s: var(--v, 30px); }
   .mk img { display: block; width: 100%; height: 100%; object-fit: contain; }
   .far .mk { width: 14px; height: 14px; border: 2px solid #fff; background: var(--c); font-size: 0; }
   .far .mk.soon { border: 2px dashed var(--c); background: #fff; }
@@ -44,13 +46,15 @@
   #panel { grid-area: panel; border-radius: 12px; overflow: hidden; }
   #panel summary { padding: 12px 16px; font-weight: 600; cursor: pointer; }
   #near { padding: 0 16px 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: #5f6368; }
-  #near select, #near button, #suggest { border: 1px solid #dadce0; background: #fff; border-radius: 16px; padding: 4px 10px; }
+  #near select, #near button, #foot > *, .acts button { border: 1px solid #dadce0; background: #fff; border-radius: 16px; padding: 4px 10px; }
   #list { list-style: none; margin: 0; padding: 0; max-height: calc(100dvh - 250px); overflow: auto; border-top: 1px solid #e8eaed; }
   #list button { display: flex; gap: 10px; align-items: baseline; width: 100%; text-align: left; border: 0; background: none; padding: 8px 16px; }
   #list button:hover, #list button:focus-visible { background: #f1f3f4; }
   #list small, .pop small { display: block; color: #5f6368; }
-  #foot { padding: 10px 16px; border-top: 1px solid #e8eaed; }
-  #suggest { text-decoration: none; color: #1a73e8; display: inline-block; }
+  #foot { padding: 10px 16px; border-top: 1px solid #e8eaed; display: flex; gap: 8px; }
+  #suggest { text-decoration: none; color: #1a73e8; }
+  .acts { display: flex; gap: 8px; }
+  .acts [aria-pressed=true] { background: #fef7e0; border-color: #fbbc04; }
 
   .maplibregl-popup-content { border-radius: 12px; padding: 14px 16px; font: inherit; }
   .pop h2 { font-size: 16px; margin: 0 18px 4px 0; }
@@ -64,7 +68,6 @@
     #layers { flex-wrap: nowrap; overflow-x: auto; padding: 2px 2px 6px; margin: 0 -8px; padding-inline: 8px; }
     #panel { position: fixed; inset: auto 0 0 0; border-radius: 16px 16px 0 0; }
     #list { max-height: 32dvh; }
-    #cities button { padding: 6px 8px; }
     /* keep zoom/locate buttons above the collapsed sheet */
     .maplibregl-ctrl-bottom-right { bottom: 48px; }
   }
@@ -75,7 +78,7 @@
 <div id="ui">
   <div id="search" class="card">
     <input id="q" type="search" placeholder="Search places" aria-label="Search places" autocomplete="off">
-    <span id="cities" role="group" aria-label="Jump to city"></span>
+    <select id="city" aria-label="Jump to city"><option value="">Jump to…</option></select>
   </div>
   <div id="layers" role="group" aria-label="Map layers"></div>
   <details id="panel" class="card">
@@ -91,7 +94,7 @@
       <button id="clear" hidden>Clear pin</button>
     </div>
     <ul id="list"></ul>
-    <div id="foot"><a id="suggest" target="_blank" rel="noopener">Suggest a place</a></div>
+    <div id="foot"><a id="suggest" target="_blank" rel="noopener">Suggest a place</a><button id="share">Copy link</button></div>
   </details>
 </div>
 
@@ -109,23 +112,47 @@ const CATS = { // id: [label, colour]
   venue:      ['Event venues', '#7C3AED'],
 };
 const CITIES = { // id: [label, centre, zoom]
-  boston: ['Boston', [-71.085, 42.362], 13],
-  nyc:    ['New York', [-73.99, 40.742], 12.4],
-  sf:     ['SF', [-122.41, 37.778], 12.8],
+  boston:  ['Boston / Cambridge', [-71.085, 42.362], 13],
+  nyc:     ['New York', [-73.99, 40.742], 12.4],
+  sf:      ['San Francisco', [-122.41, 37.778], 12.8],
+  sv:      ['Silicon Valley', [-122.05, 37.4], 10.8],
+  seattle: ['Seattle', [-122.27, 47.62], 11.3],
+  la:      ['Los Angeles', [-118.38, 33.95], 10.3],
+  london:  ['London', [-0.11, 51.52], 12],
 };
+const STYLES = { light: 'https://tiles.openfreemap.org/styles/liberty', dark: 'https://tiles.openfreemap.org/styles/fiord' };
 // shortcut: straight-line distance at 80 m/min, not street routing; swap in a routing API if walk times need to be exact.
 const WALK = 80;
 const NEAR = 13.5; // zoom at which dots become logos
+const OPTIONS = { star: 'Starred only', heat: 'Heatmap', size: 'Size by valuation' }; // view chips, off by default
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const dot = (cat, soon) => { const d = el('span', { className: soon ? 'dot soon' : 'dot' }); d.style.setProperty('--c', CATS[cat][1]); return d; };
+const dot = (cat, soon) => { const d = el('span', { className: soon ? 'dot soon' : 'dot' }); if (cat) d.style.setProperty('--c', CATS[cat][1]); return d; };
 const fc = features => ({ type: 'FeatureCollection', features });
 const colour = ['match', ['get', 'cat'], ...Object.entries(CATS).flatMap(([id, [, c]]) => [id, c]), '#000'];
+const ll = p => [p.lng, p.lat];
+const link = (text, href) => /^https?:\/\//.test(href || '') ? el('a', { href, target: '_blank', rel: 'noopener', textContent: text }) : '';
+const money = v => v >= 1000 ? `$${+(v / 1000).toFixed(2)}T` : v >= 1 ? `$${v}B` : `$${Math.round(v * 1000)}M`;
+const on = id => $('layer-' + id).checked;
+
+// Stars, visited marks and the dark-map choice stay in this browser; storage can be blocked, then they last for the visit.
+const saved = (key, value) => {
+  try {
+    if (value === undefined) return JSON.parse(localStorage.getItem('vibemap-' + key));
+    localStorage.setItem('vibemap-' + key, JSON.stringify(value));
+  } catch { return null; }
+};
+const fav = new Set(saved('fav') || []), seen = new Set(saved('seen') || []);
+const key = p => p.name + '|' + p.city; // names repeat across cities
+
+// The link carries the view: map position (kept by MapLibre under "map"), toggled chips, search, and a dropped pin.
+const link0 = new URLSearchParams(location.hash.slice(1));
+const toggled = new Set((link0.get('t') || '').split(','));
 
 const map = new maplibregl.Map({
-  container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty',
-  center: CITIES.boston[1], zoom: CITIES.boston[2], hash: true,
+  container: 'map', style: STYLES[saved('dark') ? 'dark' : 'light'],
+  center: CITIES.boston[1], zoom: CITIES.boston[2], hash: 'map',
 });
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
 const locate = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } });
@@ -142,40 +169,88 @@ try {
   throw e;
 }
 
-map.addSource('places', { type: 'geojson', data: fc([]) });
-map.addSource('origin', { type: 'geojson', data: fc([]) });
-map.addLayer({ id: 'radius', type: 'fill', source: 'origin', paint: { 'fill-color': '#1a73e8', 'fill-opacity': 0.1 } });
-map.addLayer({ id: 'radius-edge', type: 'line', source: 'origin', paint: { 'line-color': '#1a73e8', 'line-width': 1.5 } });
-map.addLayer({ id: 'labels', type: 'symbol', source: 'places', layout: {
-  'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-anchor': 'top',
-  'text-offset': ['step', ['zoom'], ['literal', [0, 0.8]], NEAR, ['literal', [0, 1.6]]] },
-  paint: { 'text-color': colour, 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
+// Controls
+$('city').append(...Object.entries(CITIES).map(([id, [label]]) => el('option', { value: id, textContent: label })));
+// maxDuration: a flight that would take longer (another continent) becomes a jump
+$('city').onchange = e => { const c = CITIES[e.target.value]; if (c) map.flyTo({ center: c[1], zoom: c[2], maxDuration: 5000 }); e.target.value = ''; };
+const chip = (id, label, d, checked, onchange) => $('layers').append(el('label', { className: 'chip card' },
+  el('input', { type: 'checkbox', id: 'layer-' + id, checked, onchange }), d, label));
+for (const [id, [label]] of Object.entries(CATS)) chip(id, label, dot(id), !toggled.has(id), refresh);
+chip('soon', 'Upcoming', el('span', { className: 'dot soon' }), !toggled.has('soon'), refresh);
+for (const [id, label] of Object.entries(OPTIONS)) chip(id, label, dot(), toggled.has(id), refresh);
+chip('dark', 'Dark map', dot(), !!saved('dark'), e => {
+  saved('dark', e.target.checked);
+  map.setStyle(STYLES[e.target.checked ? 'dark' : 'light'], { diff: false }); // full reload, so style.load re-adds our layers
+});
+$('q').value = link0.get('q') || '';
+if ([...$('radius').options].some(o => o.value === link0.get('r'))) $('radius').value = link0.get('r');
+
+// Our sources and layers sit on top of whichever basemap is loaded, so they are re-added after a style switch.
+const data = { places: fc([]), origin: fc([]) };
+const setData = (id, d) => { data[id] = d; map.getSource(id)?.setData(d); };
+function addLayers() {
+  const tag = el('canvas', { width: 24, height: 24 }).getContext('2d');
+  tag.fillStyle = '#202124'; tag.roundRect(0, 0, 24, 24, 8); tag.fill();
+  map.addImage('tag', tag.getImageData(0, 0, 24, 24), { pixelRatio: 2, stretchX: [[8, 16]], stretchY: [[8, 16]], content: [7, 5, 17, 19] });
+  // the basemap's own neighbourhood labels are replaced by bolder tags
+  for (const id of ['label_other', 'place_other', 'place_suburb']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
+  for (const id in data) map.addSource(id, { type: 'geojson', data: data[id] });
+  map.addLayer({ id: 'radius', type: 'fill', source: 'origin', paint: { 'fill-color': '#1a73e8', 'fill-opacity': 0.1 } });
+  map.addLayer({ id: 'radius-edge', type: 'line', source: 'origin', paint: { 'line-color': '#1a73e8', 'line-width': 1.5 } });
+  map.addLayer({ id: 'heat', type: 'heatmap', source: 'places', layout: { visibility: on('heat') ? 'visible' : 'none' },
+    paint: { 'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 9, 12, 15, 60], 'heatmap-opacity': 0.6 } });
+  map.addLayer({ id: 'hoods', type: 'symbol', source: 'openmaptiles', 'source-layer': 'place', minzoom: 11.5,
+    filter: ['match', ['get', 'class'], ['suburb', 'neighbourhood', 'quarter'], true, false],
+    layout: { 'text-field': ['coalesce', ['get', 'name_en'], ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-size': 11,
+      'icon-image': 'tag', 'icon-text-fit': 'both' },
+    paint: { 'text-color': '#fff' } });
+  map.addLayer({ id: 'labels', type: 'symbol', source: 'places', layout: {
+    'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-anchor': 'top',
+    'text-offset': ['step', ['zoom'], ['literal', [0, 0.8]], NEAR, ['literal', [0, 1.6]]] },
+    paint: { 'text-color': colour, 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
+}
 
 const popup = new maplibregl.Popup({ closeOnClick: false, maxWidth: '300px', offset: 18 });
 const pin = new maplibregl.Marker({ draggable: true, color: '#1a73e8' });
-let origin = null, shown = [];
-const ll = p => [p.lng, p.lat];
-const link = (text, href) => /^https?:\/\//.test(href || '') ? el('a', { href, target: '_blank', rel: 'noopener', textContent: text }) : '';
+let origin = null, fromGps = false, shown = [];
 
 // One logo marker per place: ring in the category colour, dashed if not open yet, shrinking to a dot when zoomed out.
-// shortcut: logos are favicons hotlinked from Google's favicon service, keyed on each place's url; commit image files if they need to be crisp or the service goes away.
+// Logos live in logos/<website host>.png (see logos.mjs); a place without one shows its initial.
 const markers = places.map(p => {
-  const b = el('button', { className: p.opens ? 'mk soon' : 'mk', title: p.name, onclick: e => { e.stopPropagation(); show(p); } },
-    el('img', { alt: '', src: 'https://www.google.com/s2/favicons?sz=64&domain=' + ((p.url || '').split('/')[2] ?? ''),
-      onerror: e => e.target.replaceWith(p.name[0]) }));
+  const host = (p.url || '').split('/')[2];
+  const b = el('button', { className: 'mk', title: p.name, onclick: e => { e.stopPropagation(); show(p); } },
+    host ? el('img', { alt: '', src: `logos/${host}.png`, onerror: e => e.target.replaceWith(p.name[0]) }) : p.name[0]);
   b.style.setProperty('--c', CATS[p.cat][1]);
+  if (p.valuation) b.style.setProperty('--v', Math.round(30 + 14 * Math.log10(1 + p.valuation)) + 'px');
   return new maplibregl.Marker({ element: b }).setLngLat(ll(p));
 });
+const flag = p => {
+  const c = markers[places.indexOf(p)].getElement().classList;
+  c.toggle('soon', !!p.opens); c.toggle('fav', fav.has(key(p))); c.toggle('seen', seen.has(key(p)));
+};
+places.forEach(flag);
 const setFar = () => $('map').classList.toggle('far', map.getZoom() < NEAR);
 map.on('zoom', setFar); setFar();
 
 function show(p, fly) {
+  const toggle = (set, store, yes, no) => {
+    const b = el('button', { onclick: () => {
+      set.has(key(p)) ? set.delete(key(p)) : set.add(key(p));
+      saved(store, [...set]); paint(); flag(p); applyFilters();
+    } });
+    const paint = () => { b.textContent = set.has(key(p)) ? yes : no; b.ariaPressed = set.has(key(p)); };
+    paint();
+    return b;
+  };
   popup.setLngLat(ll(p)).setDOMContent(el('div', { className: 'pop' },
     el('h2', { textContent: p.name }),
     el('div', { className: 'cat' }, dot(p.cat, p.opens), CATS[p.cat][0],
       p.opens ? el('span', { className: 'badge', textContent: 'Opening ' + p.opens }) : ''),
     el('p', {}, p.address, el('small', { textContent: p.note || '' })),
-    el('p', {}, link('Website', p.url),
+    p.valuation ? el('p', { textContent: 'Valued at ' + money(p.valuation) }) : '',
+    p.program ? el('p', { textContent: p.program }) : '',
+    el('p', { className: 'acts' }, toggle(fav, 'fav', '★ Starred', '☆ Star'), toggle(seen, 'seen', '✓ Visited', 'Mark visited')),
+    el('p', {}, link('Website', p.url), link('Open roles', p.jobs), link('Events', p.events),
       link('Directions', `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`),
       link('Source', p.source)),
   )).addTo(map);
@@ -198,50 +273,63 @@ function renderList() {
   $('summary').textContent = `${rows.length} ${rows.length === 1 ? 'place' : 'places'} ${title}`;
   $('list').replaceChildren(...rows.map(([p, d]) => el('li', {}, el('button', { onclick: () => show(p, true) },
     dot(p.cat, p.opens),
-    el('span', {}, p.name, el('small', { textContent:
+    el('span', {}, p.name + (fav.has(key(p)) ? ' ★' : '') + (seen.has(key(p)) ? ' ✓' : ''), el('small', { textContent:
       (d == null ? '' : `${Math.max(1, Math.round(d / WALK))} min · `) + (p.opens ? `Opens ${p.opens} · ` : '') +
       CATS[p.cat][0] + (d == null ? ' · ' + p.address.split(',')[0] : '') }))))));
 }
 
 function applyFilters() {
   const q = $('q').value.trim().toLowerCase();
-  const on = id => $('layer-' + id).checked;
-  shown = places.filter(p => on(p.cat) && (on('soon') || !p.opens) &&
-    (!q || `${p.name} ${p.address} ${p.note || ''}`.toLowerCase().includes(q)));
+  shown = places.filter(p => on(p.cat) && (on('soon') || !p.opens) && (!on('star') || fav.has(key(p))) &&
+    (!q || `${p.name} ${p.address} ${p.note || ''} ${p.program || ''}`.toLowerCase().includes(q)));
   places.forEach((p, i) => shown.includes(p) ? markers[i].addTo(map) : markers[i].remove());
-  map.getSource('places').setData(fc(shown.map(p => ({ type: 'Feature',
+  setData('places', fc(shown.map(p => ({ type: 'Feature',
     geometry: { type: 'Point', coordinates: ll(p) },
     properties: { i: places.indexOf(p), cat: p.cat, label: p.name + (p.opens ? ` · ${p.opens}` : '') } }))));
   renderList();
 }
 
-function setOrigin(at) {
-  origin = at;
+function saveLink() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const put = (k, v) => v ? h.set(k, v) : h.delete(k);
+  // a chip is listed when it differs from its default (layers on, view options off)
+  put('t', [...Object.keys(CATS), 'soon', ...Object.keys(OPTIONS)].filter(id => on(id) === (id in OPTIONS)).join(','));
+  put('q', $('q').value.trim());
+  // a pin set from the device's location is never written to the link
+  put('pin', origin && !fromGps && `${origin.lat.toFixed(5)},${origin.lng.toFixed(5)}`);
+  put('r', origin && !fromGps && $('radius').value !== '800' && $('radius').value);
+  history.replaceState(null, '', '#' + h.toString().replace(/%2F/g, '/').replace(/%2C/g, ','));
+}
+
+function refresh() {
+  $('map').classList.toggle('sized', on('size'));
+  if (map.getLayer('heat')) map.setLayoutProperty('heat', 'visibility', on('heat') ? 'visible' : 'none');
+  applyFilters();
+  saveLink();
+}
+
+function setOrigin(at, gps = false) {
+  origin = at; fromGps = gps;
   $('hint').hidden = !!at; $('radiusWrap').hidden = $('clear').hidden = !at;
   // walking-radius ring as a 64-gon; 111320 m per degree of latitude
   const r = +$('radius').value / 111320, ring = at && Array.from({ length: 65 }, (_, i) =>
     [at.lng + r * Math.cos(i * Math.PI / 32) / Math.cos(at.lat * Math.PI / 180), at.lat + r * Math.sin(i * Math.PI / 32)]);
-  map.getSource('origin').setData(fc(at ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }] : []));
+  setData('origin', fc(at ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }] : []));
   if (at) { pin.setLngLat(at).addTo(map); $('panel').open = true; } else pin.remove();
   const body = 'Name:\nCategory (' + Object.keys(CATS).join(' / ') + '):\nAddress:\nWebsite:\nSource for the address:\n' +
     'Opening year (only if not open yet):\n' + (at ? `Coordinates: ${at.lat.toFixed(5)}, ${at.lng.toFixed(5)}\n` : '');
   $('suggest').href = `https://github.com/${REPO}/issues/new?` + new URLSearchParams({ title: 'Add place: ', body });
   renderList();
+  saveLink();
 }
 
-// Controls
-for (const [id, [label, centre, zoom]] of Object.entries(CITIES))
-  $('cities').append(el('button', { textContent: label, onclick: () => map.flyTo({ center: centre, zoom }) }), ' ');
-const chip = (id, label, d) => $('layers').append(el('label', { className: 'chip card' },
-  el('input', { type: 'checkbox', id: 'layer-' + id, checked: true, onchange: applyFilters }), d, label));
-for (const [id, [label]] of Object.entries(CATS)) chip(id, label, dot(id));
-chip('soon', 'Upcoming', el('span', { className: 'dot soon' }));
-
-$('q').oninput = applyFilters;
-$('radius').onchange = () => setOrigin(origin);
+$('q').oninput = refresh;
+$('radius').onchange = () => setOrigin(origin, fromGps);
 $('clear').onclick = () => setOrigin(null);
+$('share').onclick = () => navigator.clipboard.writeText(location.href)
+  .then(() => 'Link copied', () => 'Copy it from the address bar').then(t => $('share').textContent = t);
 pin.on('dragend', () => setOrigin(pin.getLngLat()));
-locate.on('geolocate', e => setOrigin(new maplibregl.LngLat(e.coords.longitude, e.coords.latitude)));
+locate.on('geolocate', e => setOrigin(new maplibregl.LngLat(e.coords.longitude, e.coords.latitude), true));
 map.on('moveend', renderList);
 map.on('click', e => {
   const [hit] = map.queryRenderedFeatures(e.point, { layers: ['labels'] });
@@ -253,8 +341,11 @@ map.on('mouseenter', 'labels', () => map.getCanvas().style.cursor = 'pointer');
 map.on('mouseleave', 'labels', () => map.getCanvas().style.cursor = '');
 
 $('panel').open = matchMedia('(min-width: 701px)').matches;
-applyFilters();
-setOrigin(null);
+addLayers();
+map.on('style.load', addLayers);
+refresh();
+const [lat, lng] = (link0.get('pin') || '').split(',').map(Number);
+setOrigin(Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? new maplibregl.LngLat(lng, lat) : null);
 </script>
 </body>
 </html>
