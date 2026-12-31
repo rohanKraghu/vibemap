@@ -26,7 +26,8 @@ for (const p of places) {
   assert(p.lat >= a && p.lat <= b && p.lng >= c && p.lng <= d, `${at}: ${p.lat}, ${p.lng} is outside ${p.city}`);
   assert(https(p.source), `${at}: source must be an https URL`);
   for (const k of ['url', 'jobs', 'events']) assert(p[k] == null || https(p[k]), `${at}: ${k} must be an https URL`);
-  assert(p.valuation == null || p.valuation > 0, `${at}: valuation must be a positive number of billions of USD`);
+  for (const k of ['valuation', 'marketCap']) assert(p[k] == null || p[k] > 0, `${at}: ${k} must be a positive number of billions of USD`);
+  assert(!(p.valuation && p.marketCap), `${at}: give valuation (private) or marketCap (public), not both`);
   assert(p.program == null || typeof p.program === 'string', `${at}: program must be text`);
   assert(p.opens == null || (Number.isInteger(p.opens) && p.opens > 2020 && p.opens < 2100), `${at}: opens must be a year`);
   const key = p.name + '|' + p.address;

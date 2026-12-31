@@ -49,7 +49,7 @@ Everything on the map comes from `places.json`. One entry:
 - `city`: `boston`, `nyc`, `sf`, `sv`, `seattle`, `la` or `london`
 - `source`: a public page that confirms the address or the announcement
 - `opens`: only for sites that are not open yet; remove it once they open
-- `valuation` (billions of USD), `program` (for fellowships), `jobs` and `events` (links) are optional
+- `valuation` (billions of USD, private companies) or `marketCap` (billions of USD, public companies), `program` (for fellowships), `jobs` and `events` (links) are optional
 
 Visitors can use the "Suggest a place" button, which opens a prefilled GitHub issue (with coordinates if they dropped a pin).
 

@@ -240,14 +240,15 @@ let origin = null, fromGps = false, shown = [];
 
 // One logo marker per place: ring in the category colour, dashed if not open yet, shrinking to a dot when zoomed out.
 // Logos live in logos/<website host>.png (see logos.mjs); a place without one shows its initial.
-const bubble = p => p.valuation ? Math.round(30 + 14 * Math.log10(1 + p.valuation)) : 30; // diameter in size mode
+const worth = p => p.valuation || p.marketCap; // billions of USD: a private valuation or a public market cap
+const bubble = p => worth(p) ? Math.round(30 + 14 * Math.log10(1 + worth(p))) : 30; // diameter in size mode
 const markers = places.map(p => {
   const host = (p.url || '').split('/')[2];
-  const b = el('button', { className: p.valuation ? 'mk val' : 'mk', title: p.name, onclick: e => { e.stopPropagation(); show(p); } },
+  const b = el('button', { className: worth(p) ? 'mk val' : 'mk', title: p.name, onclick: e => { e.stopPropagation(); show(p); } },
     host ? el('img', { alt: '', src: `logos/${host}.png`, onerror: e => e.target.replaceWith(p.name[0]) }) : p.name[0]);
   b.style.setProperty('--c', CATS[p.cat][1]);
   b.style.setProperty('--v', bubble(p) + 'px');
-  if (p.valuation) b.dataset.cap = p.name.replace(/ HQ$| \(.*\)/g, '') + ' ' + money(p.valuation);
+  if (worth(p)) b.dataset.cap = p.name.replace(/ HQ$| \(.*\)/g, '') + ' ' + money(worth(p));
   return new maplibregl.Marker({ element: b }).setLngLat(ll(p));
 });
 const flag = p => {
@@ -274,8 +275,8 @@ function layoutBubbles() {
   if (on('size')) {
     const far = map.getZoom() < NEAR, { width, height } = map.getContainer().getBoundingClientRect();
     // the extra radius leaves room for the caption and lets pointers show between bubbles
-    const nodes = shown.filter(p => p.valuation || !far) // zoomed out, places without a valuation are dots and stay put
-      .map(p => { const a = map.project(ll(p)); return { i: places.indexOf(p), ax: a.x, ay: a.y, r: bubble(p) / 2 + (p.valuation ? 11 : 5) }; })
+    const nodes = shown.filter(p => worth(p) || !far) // zoomed out, places without a valuation are dots and stay put
+      .map(p => { const a = map.project(ll(p)); return { i: places.indexOf(p), ax: a.x, ay: a.y, r: bubble(p) / 2 + (worth(p) ? 11 : 5) }; })
       .filter(n => n.ax > -60 && n.ay > -60 && n.ax < width + 60 && n.ay < height + 60);
     spread(nodes).forEach((c, k) => {
       const n = nodes[k], dx = c.x - n.ax, dy = c.y - n.ay;
@@ -301,7 +302,7 @@ function show(p, fly) {
     el('div', { className: 'cat' }, dot(p.cat, p.opens), CATS[p.cat][0],
       p.opens ? el('span', { className: 'badge', textContent: 'Opening ' + p.opens }) : ''),
     el('p', {}, p.address, el('small', { textContent: p.note || '' })),
-    p.valuation ? el('p', { textContent: 'Valued at ' + money(p.valuation) }) : '',
+    worth(p) ? el('p', { textContent: (p.valuation ? 'Valued at ' : 'Market cap ') + money(worth(p)) }) : '',
     p.program ? el('p', { textContent: p.program }) : '',
     el('p', { className: 'acts' }, toggle(fav, 'fav', '★ Starred', '☆ Star'), toggle(seen, 'seen', '✓ Visited', 'Mark visited')),
     el('p', {}, link('Website', p.url), link('Open roles', p.jobs), link('Events', p.events),
@@ -339,7 +340,7 @@ function applyFilters() {
   places.forEach((p, i) => shown.includes(p) ? markers[i].addTo(map) : markers[i].remove());
   setData('places', fc(shown.map(p => ({ type: 'Feature',
     geometry: { type: 'Point', coordinates: ll(p) },
-    properties: { i: places.indexOf(p), cat: p.cat, label: on('size') && p.valuation ? '' : p.name + (p.opens ? ` · ${p.opens}` : '') } })))); // sized bubbles carry their own caption
+    properties: { i: places.indexOf(p), cat: p.cat, label: on('size') && worth(p) ? '' : p.name + (p.opens ? ` · ${p.opens}` : '') } })))); // sized bubbles carry their own caption
   renderList();
 }
 
