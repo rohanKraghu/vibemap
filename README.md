@@ -8,6 +8,8 @@ announced sites that are not open yet.
 - Tap the map (or use the locate button) to drop a pin and list everything within a 5 to 30 minute walk. Drag the pin to move it.
 - Search filters by name, address or note across every city. Press Enter to open the top match, or to look the text up as a street address and drop a pin there.
 - Open a place to star it or mark it visited (kept in your browser). "Starred only" shows just your stars.
+- Each place card has a private note box (also kept in your browser). With two or more starred places in the list, "Walk my stars" opens them as one walking route in Google Maps.
+- A link without a position opens on the region nearest the visitor's time zone. An "Unconfirmed" tag marks places whose address or move-in could not be confirmed from a primary source.
 - "Heatmap" shows where the active layers cluster, "Size by valuation" scales company logos, "Dark map" switches the basemap.
 - The address bar always holds a link to the current view (position, layers, search, dropped pin); "Copy link" copies it.
   A pin set from your device's location is never put in the link.
@@ -49,6 +51,7 @@ Everything on the map comes from `places.json`. One entry:
 - `city`: `boston`, `nyc`, `sf`, `sv`, `seattle`, `la` or `london`
 - `source`: a public page that confirms the address or the announcement
 - `opens`: only for sites that are not open yet; remove it once they open
+- `unconfirmed`: `true` when the address or move-in rests on a directory or an unconfirmed report; remove it once confirmed
 - `valuation` (billions of USD, private companies) or `marketCap` (billions of USD, public companies), `program` (for fellowships), `jobs` and `events` (links) are optional
 
 Visitors can use the "Suggest a place" button, which opens a prefilled GitHub issue (with coordinates if they dropped a pin).

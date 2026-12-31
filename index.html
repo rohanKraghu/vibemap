@@ -72,7 +72,8 @@
   #list button { display: flex; gap: 10px; align-items: baseline; width: 100%; text-align: left; border: 0; background: none; padding: 8px 16px; }
   #list button:hover, #list button:focus-visible { background: #f1f3f4; }
   #list small, .pop small { display: block; color: #5f6368; }
-  #foot { padding: 10px 16px; border-top: 1px solid #e8eaed; display: flex; gap: 8px; }
+  #foot { padding: 10px 16px; border-top: 1px solid #e8eaed; display: flex; flex-wrap: wrap; gap: 8px; }
+  #route { text-decoration: none; color: #b06000; border-color: #fbbc04; }
   #suggest { text-decoration: none; color: #1a73e8; }
   .acts { display: flex; gap: 8px; }
   .acts [aria-pressed=true] { background: #fef7e0; border-color: #fbbc04; }
@@ -82,6 +83,8 @@
   .pop p { margin: 6px 0 0; }
   .pop .cat { display: flex; gap: 6px; align-items: center; }
   .pop .badge { border: 1px dashed currentColor; border-radius: 10px; padding: 0 8px; font-size: 12px; }
+  .pop .unc { margin-left: 6px; color: #b06000; white-space: nowrap; }
+  .pop textarea { width: 100%; margin-top: 6px; font: inherit; border: 1px solid #dadce0; border-radius: 8px; padding: 6px 8px; resize: vertical; }
   .pop a { color: #1a73e8; margin-right: 12px; }
 
   @media (max-width: 700px) {
@@ -119,7 +122,7 @@
       <button id="clear" hidden>Clear pin</button>
     </div>
     <ul id="list"></ul>
-    <div id="foot"><a id="suggest" target="_blank" rel="noopener">Suggest a place</a><button id="share">Copy link</button></div>
+    <div id="foot"><a id="suggest" target="_blank" rel="noopener">Suggest a place</a><button id="share">Copy link</button><a id="route" target="_blank" rel="noopener" hidden></a></div>
   </details>
 </div>
 
@@ -169,16 +172,21 @@ const saved = (key, value) => {
     localStorage.setItem('vibemap-' + key, JSON.stringify(value));
   } catch { return null; }
 };
-const fav = new Set(saved('fav') || []), seen = new Set(saved('seen') || []);
+const fav = new Set(saved('fav') || []), seen = new Set(saved('seen') || []), notes = saved('notes') || {};
 const key = p => p.name + '|' + p.city; // names repeat across cities
 
 // The link carries the view: map position (kept by MapLibre under "map"), toggled chips, search, and a dropped pin.
 const link0 = new URLSearchParams(location.hash.slice(1));
 const toggled = new Set((link0.get('t') || '').split(','));
 
+// A link without a position opens on the region nearest the visitor, guessed from their time zone (no location prompt).
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+const NEAREST = { 'America/Los_Angeles': 'sf', 'America/Vancouver': 'seattle', 'America/Denver': 'sf', 'America/Phoenix': 'la', 'America/Chicago': 'austin',
+  'America/New_York': 'nyc', 'America/Toronto': 'nyc', 'Europe/London': 'london', 'Europe/Paris': 'paris', 'Asia/Kolkata': 'bangalore', 'Asia/Calcutta': 'bangalore' };
+const start = CITIES[NEAREST[zone]] || (zone.startsWith('Europe/') && CITIES.london) || CITIES.boston;
 const map = new maplibregl.Map({
   container: 'map', style: STYLES[saved('dark') ? 'dark' : 'light'],
-  center: CITIES.boston[1], zoom: CITIES.boston[2], hash: 'map',
+  center: start[1], zoom: start[2], hash: 'map',
 });
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
 const locate = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } });
@@ -303,10 +311,13 @@ function show(p, fly) {
     el('h2', { textContent: p.name }),
     el('div', { className: 'cat' }, dot(p.cat, p.opens), CATS[p.cat][0],
       p.opens ? el('span', { className: 'badge', textContent: 'Opening ' + p.opens }) : ''),
-    el('p', {}, p.address, el('small', { textContent: p.note || '' })),
+    el('p', {}, p.address, p.unconfirmed ? el('span', { className: 'badge unc', textContent: 'Unconfirmed', title: 'The address or move-in could not be confirmed from a primary source' }) : '',
+      el('small', { textContent: p.note || '' })),
     worth(p) ? el('p', { textContent: (p.valuation ? 'Valued at ' : 'Market cap ') + money(worth(p)) }) : '',
     p.program ? el('p', { textContent: p.program }) : '',
     el('p', { className: 'acts' }, toggle(fav, 'fav', '★ Starred', '☆ Star'), toggle(seen, 'seen', '✓ Visited', 'Mark visited')),
+    el('textarea', { rows: 2, placeholder: 'Private note (stays in this browser)', ariaLabel: 'Private note', value: notes[key(p)] || '',
+      oninput: e => { e.target.value ? notes[key(p)] = e.target.value : delete notes[key(p)]; saved('notes', notes); } }),
     el('p', {}, link('Website', p.url), link('Open roles', p.jobs), link('Events', p.events),
       link('Directions', `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`),
       link('Source', p.source)),
@@ -328,6 +339,17 @@ function renderList() {
     rows = shown.filter(p => b.contains(ll(p))).map(p => [p]); title = 'in view';
   }
   $('summary').textContent = `${rows.length} ${rows.length === 1 ? 'place' : 'places'} ${title}`;
+  // Starred places in the list become one walking route in Google Maps: nearest next, starting from the pin if there is one.
+  // shortcut: Google Maps takes at most 9 stops between start and end, so the route covers the first 10 or 11 stars; no split into days.
+  const left = rows.map(r => r[0]).filter(p => fav.has(key(p))), stops = origin ? [{ lat: origin.lat, lng: origin.lng }] : left.splice(0, 1);
+  while (left.length && stops.length < 11) {
+    const at = stops.at(-1), next = left.reduce((a, b) => Math.hypot(a.lat - at.lat, a.lng - at.lng) < Math.hypot(b.lat - at.lat, b.lng - at.lng) ? a : b);
+    stops.push(left.splice(left.indexOf(next), 1)[0]);
+  }
+  const ll2 = p => p.lat + ',' + p.lng, n = stops.length - (origin ? 1 : 0);
+  $('route').hidden = n < 2;
+  $('route').textContent = `Walk my ${n} stars`;
+  if (n >= 2) $('route').href = 'https://www.google.com/maps/dir/?' + new URLSearchParams({ api: 1, travelmode: 'walking', origin: ll2(stops[0]), destination: ll2(stops.at(-1)), ...(n > 2 && { waypoints: stops.slice(1, -1).map(ll2).join('|') }) });
   $('list').replaceChildren(...rows.map(([p, d]) => el('li', {}, el('button', { onclick: () => show(p, true) },
     dot(p.cat, p.opens),
     el('span', {}, p.name + (fav.has(key(p)) ? ' ★' : '') + (seen.has(key(p)) ? ' ✓' : ''), el('small', { textContent:

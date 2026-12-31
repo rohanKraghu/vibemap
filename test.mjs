@@ -29,6 +29,7 @@ for (const p of places) {
   for (const k of ['valuation', 'marketCap']) assert(p[k] == null || p[k] > 0, `${at}: ${k} must be a positive number of billions of USD`);
   assert(!(p.valuation && p.marketCap), `${at}: give valuation (private) or marketCap (public), not both`);
   assert(p.program == null || typeof p.program === 'string', `${at}: program must be text`);
+  assert(p.unconfirmed == null || p.unconfirmed === true, `${at}: unconfirmed must be true or absent`);
   assert(p.opens == null || (Number.isInteger(p.opens) && p.opens > 2020 && p.opens < 2100), `${at}: opens must be a year`);
   const key = p.name + '|' + p.address;
   assert(!seen.has(key), `${at}: duplicate entry`);
