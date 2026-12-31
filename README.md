@@ -6,7 +6,7 @@ announced sites that are not open yet.
 
 - Toggle layers with the chips at the top. "Upcoming" shows announced sites as dashed markers with their opening year.
 - Tap the map (or use the locate button) to drop a pin and list everything within a 5 to 30 minute walk. Drag the pin to move it.
-- Search filters by name, address or note across every city.
+- Search filters by name, address or note across every city. Press Enter to open the top match, or to look the text up as a street address and drop a pin there.
 - Open a place to star it or mark it visited (kept in your browser). "Starred only" shows just your stars.
 - "Heatmap" shows where the active layers cluster, "Size by valuation" scales company logos, "Dark map" switches the basemap.
 - The address bar always holds a link to the current view (position, layers, search, dropped pin); "Copy link" copies it.
