@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vibemap: startup, VC and fellowship offices</title>
 <meta name="description" content="A map of startup, VC, fellowship, university and big tech offices in Boston/Cambridge, New York and San Francisco, including announced future sites.">
+<link rel="icon" href="favicon.png" sizes="180x180">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="favicon.png">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css"
   integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
 <style>
@@ -31,17 +34,24 @@
   .chip:has(:checked) .dot, li .dot, .pop .dot { background: var(--c, #5f6368); }
   .dot.soon, .chip:has(:checked) .dot.soon { background: #fff; border-style: dashed; }
 
-  .mk { --s: 30px; width: var(--s); height: var(--s); padding: 0; border-radius: 50%; border: 3px solid var(--c); background: #fff; overflow: hidden;
+  .mk { --s: 30px; width: var(--s); height: var(--s); padding: 0; border-radius: 50%; border: 3px solid var(--c); background: #fff;
         box-shadow: 0 1px 3px rgb(0 0 0 / .4); font-weight: 700; color: var(--c); }
   .mk:hover, .mk:focus-visible { z-index: 1; }
   .mk.soon { border-style: dashed; }
   .mk.fav { outline: 3px solid #fbbc04; }
   .mk.seen { opacity: .55; }
   .sized .mk { --s: var(--v, 30px); }
-  .mk img { display: block; width: 100%; height: 100%; object-fit: contain; }
-  .far .mk { width: 14px; height: 14px; border: 2px solid #fff; background: var(--c); font-size: 0; }
-  .far .mk.soon { border: 2px dashed var(--c); background: #fff; }
-  .far .mk img { display: none; }
+  .mk img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 50%; }
+  /* size mode: name and valuation travel with the bubble */
+  .sized .mk.val::after { content: attr(data-cap); position: absolute; top: 100%; left: 50%; translate: -50% 3px; white-space: nowrap;
+    font: 700 11px/1.2 system-ui, sans-serif; color: #202124; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; pointer-events: none; }
+  /* zoomed out, markers become dots, except valued bubbles in size mode */
+  .far .mk:not(.sized .val) { width: 14px; height: 14px; border: 2px solid #fff; background: var(--c); font-size: 0; }
+  .far .mk.soon:not(.sized .val) { border: 2px dashed var(--c); background: #fff; }
+  .far .mk:not(.sized .val) img { display: none; }
+  #leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #leaders line { stroke: #202124; stroke-width: 1.5; }
+  #leaders circle { stroke: #fff; stroke-width: 1.5; }
 
   #panel { grid-area: panel; border-radius: 12px; overflow: hidden; }
   #panel summary { padding: 12px 16px; font-weight: 600; cursor: pointer; }
@@ -101,6 +111,7 @@
 <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"
   integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
 <script type="module">
+import { spread } from './spread.mjs';
 const REPO = 'rohanKraghu/vibemap';
 const CATS = { // id: [label, colour]
   startup:    ['Startups & AI labs', '#D55E00'],
@@ -216,12 +227,14 @@ let origin = null, fromGps = false, shown = [];
 
 // One logo marker per place: ring in the category colour, dashed if not open yet, shrinking to a dot when zoomed out.
 // Logos live in logos/<website host>.png (see logos.mjs); a place without one shows its initial.
+const bubble = p => p.valuation ? Math.round(30 + 14 * Math.log10(1 + p.valuation)) : 30; // diameter in size mode
 const markers = places.map(p => {
   const host = (p.url || '').split('/')[2];
-  const b = el('button', { className: 'mk', title: p.name, onclick: e => { e.stopPropagation(); show(p); } },
+  const b = el('button', { className: p.valuation ? 'mk val' : 'mk', title: p.name, onclick: e => { e.stopPropagation(); show(p); } },
     host ? el('img', { alt: '', src: `logos/${host}.png`, onerror: e => e.target.replaceWith(p.name[0]) }) : p.name[0]);
   b.style.setProperty('--c', CATS[p.cat][1]);
-  if (p.valuation) b.style.setProperty('--v', Math.round(30 + 14 * Math.log10(1 + p.valuation)) + 'px');
+  b.style.setProperty('--v', bubble(p) + 'px');
+  if (p.valuation) b.dataset.cap = p.name.replace(/ HQ$| \(.*\)/g, '') + ' ' + money(p.valuation);
   return new maplibregl.Marker({ element: b }).setLngLat(ll(p));
 });
 const flag = p => {
@@ -231,6 +244,34 @@ const flag = p => {
 places.forEach(flag);
 const setFar = () => $('map').classList.toggle('far', map.getZoom() < NEAR);
 map.on('zoom', setFar); setFar();
+
+// Size mode: bubbles that would overlap are moved apart, each tied to its true spot by a pointer line and a dot.
+const leaders = map.getCanvasContainer().appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+leaders.id = 'leaders';
+let moved = []; // [place index, dx, dy] of displaced bubbles
+function drawLeaders() {
+  leaders.innerHTML = moved.map(([i, dx, dy]) => {
+    const a = map.project(ll(places[i]));
+    return `<line x1="${a.x}" y1="${a.y}" x2="${a.x + dx}" y2="${a.y + dy}"/><circle cx="${a.x}" cy="${a.y}" r="4" fill="${CATS[places[i].cat][1]}"/>`;
+  }).join('');
+}
+function layoutBubbles() {
+  for (const [i] of moved) markers[i].setOffset([0, 0]);
+  moved = [];
+  if (on('size')) {
+    const far = map.getZoom() < NEAR, { width, height } = map.getContainer().getBoundingClientRect();
+    // the extra radius leaves room for the caption and lets pointers show between bubbles
+    const nodes = shown.filter(p => p.valuation || !far) // zoomed out, places without a valuation are dots and stay put
+      .map(p => { const a = map.project(ll(p)); return { i: places.indexOf(p), ax: a.x, ay: a.y, r: bubble(p) / 2 + (p.valuation ? 11 : 5) }; })
+      .filter(n => n.ax > -60 && n.ay > -60 && n.ax < width + 60 && n.ay < height + 60);
+    spread(nodes).forEach((c, k) => {
+      const n = nodes[k], dx = c.x - n.ax, dy = c.y - n.ay;
+      if (Math.hypot(dx, dy) > 3) { moved.push([n.i, dx, dy]); markers[n.i].setOffset([dx, dy]); }
+    });
+  }
+  drawLeaders();
+}
+map.on('move', drawLeaders);
 
 function show(p, fly) {
   const toggle = (set, store, yes, no) => {
@@ -285,7 +326,7 @@ function applyFilters() {
   places.forEach((p, i) => shown.includes(p) ? markers[i].addTo(map) : markers[i].remove());
   setData('places', fc(shown.map(p => ({ type: 'Feature',
     geometry: { type: 'Point', coordinates: ll(p) },
-    properties: { i: places.indexOf(p), cat: p.cat, label: p.name + (p.opens ? ` · ${p.opens}` : '') } }))));
+    properties: { i: places.indexOf(p), cat: p.cat, label: on('size') && p.valuation ? '' : p.name + (p.opens ? ` · ${p.opens}` : '') } })))); // sized bubbles carry their own caption
   renderList();
 }
 
@@ -305,6 +346,7 @@ function refresh() {
   $('map').classList.toggle('sized', on('size'));
   if (map.getLayer('heat')) map.setLayoutProperty('heat', 'visibility', on('heat') ? 'visible' : 'none');
   applyFilters();
+  layoutBubbles();
   saveLink();
 }
 
@@ -330,7 +372,7 @@ $('share').onclick = () => navigator.clipboard.writeText(location.href)
   .then(() => 'Link copied', () => 'Copy it from the address bar').then(t => $('share').textContent = t);
 pin.on('dragend', () => setOrigin(pin.getLngLat()));
 locate.on('geolocate', e => setOrigin(new maplibregl.LngLat(e.coords.longitude, e.coords.latitude), true));
-map.on('moveend', renderList);
+map.on('moveend', () => { renderList(); layoutBubbles(); });
 map.on('click', e => {
   const [hit] = map.queryRenderedFeatures(e.point, { layers: ['labels'] });
   if (hit) show(places[hit.properties.i]);

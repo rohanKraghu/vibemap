@@ -34,3 +34,13 @@ for (const p of places) {
   seen.add(key);
 }
 console.log(`ok: ${places.length} places`);
+
+// Bubble spreading: a pile of circles ends up overlap-free, and a lone circle stays on its anchor.
+const { spread } = await import('./spread.mjs');
+const pile = Array.from({ length: 25 }, (_, i) => ({ ax: 300 + (i % 4) * 9, ay: 300 + (i % 3) * 7, r: 15 + (i % 5) * 6 }));
+const out = spread([...pile, { ax: 2000, ay: 2000, r: 20 }]);
+let worst = 0;
+pile.forEach((a, i) => pile.forEach((b, j) => { if (i < j) worst = Math.max(worst, a.r + b.r - Math.hypot(out[i].x - out[j].x, out[i].y - out[j].y)); }));
+assert(worst < 1, `bubbles still overlap by ${worst.toFixed(1)}px`);
+assert.deepEqual(out.at(-1), { x: 2000, y: 2000 }, 'a lone bubble must not move');
+console.log(`ok: bubbles spread (worst overlap ${Math.max(0, worst).toFixed(2)}px)`);
