@@ -11,6 +11,9 @@ const BOX = { // city: [minLat, maxLat, minLng, maxLng]
   seattle: [47.4, 47.85, -122.5, -122.0],
   la: [33.6, 34.3, -118.75, -117.7],
   london: [51.38, 51.65, -0.35, 0.1],
+  austin: [30.1, 30.6, -98.0, -97.5],
+  paris: [48.68, 48.95, 2.1, 2.5],
+  bangalore: [12.8, 13.15, 77.45, 77.8],
 };
 const places = JSON.parse(readFileSync(new URL('places.json', import.meta.url)));
 const https = u => typeof u === 'string' && u.startsWith('https://');

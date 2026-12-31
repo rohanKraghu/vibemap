@@ -1,7 +1,8 @@
 # Vibemap
 
 A Google Maps style map of startup, VC, fellowship, university, community and big tech offices in
-Boston/Cambridge, New York, San Francisco, Silicon Valley, Seattle, Los Angeles and London, including
+Boston/Cambridge, New York, San Francisco, Silicon Valley, Seattle, Los Angeles, Austin, London, Paris and
+Bangalore, including
 announced sites that are not open yet.
 
 - Toggle layers with the chips at the top. "Upcoming" shows announced sites as dashed markers with their opening year.
@@ -48,7 +49,7 @@ Everything on the map comes from `places.json`. One entry:
 ```
 
 - `cat`: `startup`, `vc`, `fellowship`, `university`, `community`, `bigtech` or `venue`
-- `city`: `boston`, `nyc`, `sf`, `sv`, `seattle`, `la` or `london`
+- `city`: `boston`, `nyc`, `sf`, `sv`, `seattle`, `la`, `austin`, `london`, `paris` or `bangalore`
 - `source`: a public page that confirms the address or the announcement
 - `opens`: only for sites that are not open yet; remove it once they open
 - `unconfirmed`: `true` when the address or move-in rests on a directory or an unconfirmed report; remove it once confirmed
