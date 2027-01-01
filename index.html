@@ -84,6 +84,7 @@
   .pop .cat { display: flex; gap: 6px; align-items: center; }
   .pop .badge { border: 1px dashed currentColor; border-radius: 10px; padding: 0 8px; font-size: 12px; }
   .pop .unc { margin-left: 6px; color: #b06000; white-space: nowrap; }
+  .pop p.unc { margin: 4px 0 0; font-size: 12px; white-space: normal; }
   .pop textarea { width: 100%; margin-top: 6px; font: inherit; border: 1px solid #dadce0; border-radius: 8px; padding: 6px 8px; resize: vertical; }
   .pop a { color: #1a73e8; margin-right: 12px; }
 
@@ -173,10 +174,11 @@ const saved = (key, value) => {
   try {
     if (value === undefined) return JSON.parse(localStorage.getItem('vibemap-' + key));
     localStorage.setItem('vibemap-' + key, JSON.stringify(value));
-  } catch { return null; }
+    return true;
+  } catch { return value === undefined ? null : false; } // false: the write did not happen
 };
 const fav = new Set(saved('fav') || []), seen = new Set(saved('seen') || []), notes = saved('notes') || {};
-const key = p => p.name + '|' + p.city; // names repeat across cities
+const key = p => (p.id || p.name) + '|' + p.city; // names repeat across cities; id keeps stars and notes attached when a place is renamed
 
 // The link carries the view: map position (kept by MapLibre under "map"), toggled chips, search, and a dropped pin.
 const link0 = new URLSearchParams(location.hash.slice(1));
@@ -320,7 +322,8 @@ function show(p, fly) {
     p.program ? el('p', { textContent: p.program }) : '',
     el('p', { className: 'acts' }, toggle(fav, 'fav', '★ Starred', '☆ Star'), toggle(seen, 'seen', '✓ Visited', 'Mark visited')),
     el('textarea', { rows: 2, placeholder: 'Private note (stays in this browser)', ariaLabel: 'Private note', value: notes[key(p)] || '',
-      oninput: e => { e.target.value ? notes[key(p)] = e.target.value : delete notes[key(p)]; saved('notes', notes); } }),
+      oninput: e => { e.target.value ? notes[key(p)] = e.target.value : delete notes[key(p)]; e.target.nextSibling.hidden = saved('notes', notes); } }),
+    el('p', { className: 'unc', hidden: true, textContent: 'This browser is blocking storage, so this note will be lost when you leave the page.' }),
     el('p', {}, link('Website', p.url), link('Open roles', p.jobs), link('Events', p.events),
       link('Directions', `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`),
       link('Source', p.source)),
@@ -331,12 +334,12 @@ function show(p, fly) {
 function renderList() {
   const q = $('q').value.trim(), r = +$('radius').value;
   let rows, title;
-  if (origin) {
+  if (q) { // a search lists every match, even far from a dropped pin
+    rows = shown.map(p => [p]); title = `matching "${q}"`;
+  } else if (origin) {
     rows = shown.map(p => [p, origin.distanceTo(new maplibregl.LngLat(p.lng, p.lat))])
       .filter(([, d]) => d <= r).sort((a, b) => a[1] - b[1]);
     title = `within a ${r / WALK} min walk`;
-  } else if (q) {
-    rows = shown.map(p => [p]); title = `matching "${q}"`;
   } else {
     const b = map.getBounds();
     rows = shown.filter(p => b.contains(ll(p))).map(p => [p]); title = 'in view';
@@ -344,7 +347,9 @@ function renderList() {
   $('summary').textContent = `${rows.length} ${rows.length === 1 ? 'place' : 'places'} ${title}`;
   // Starred places in the list become one walking route in Google Maps: nearest next, starting from the pin if there is one.
   // shortcut: Google Maps takes at most 9 stops between start and end, so the route covers the first 10 or 11 stars; no split into days.
-  const stops = walk(rows.map(r => r[0]).filter(p => fav.has(key(p))), origin), n = stops.length - (origin ? 1 : 0);
+  // One region per route, and a search does not start from the pin: both can be an ocean away.
+  const stars = rows.map(r => r[0]).filter(p => fav.has(key(p))), from = q ? null : origin;
+  const stops = walk(stars.filter(p => p.city === stars[0].city), from), n = stops.length - (from ? 1 : 0);
   $('route').hidden = n < 2;
   $('route').textContent = `Walk my ${n} stars`;
   if (n >= 2) $('route').href = walkLink(stops);
@@ -354,7 +359,7 @@ function renderList() {
       (d == null ? '' : `${Math.max(1, Math.round(d / WALK))} min · `) + (p.opens ? `Opens ${p.opens} · ` : '') +
       CATS[p.cat][0] + (d == null ? ' · ' + p.address.split(',')[0] : '') }))))));
   // any search can also be looked up as an address
-  if (q && !origin) $('list').append(el('li', {}, el('button', { onclick: () => findAddress(q) }, '📍', el('span', { textContent: `Find "${q}" as an address` }))));
+  if (q) $('list').append(el('li', {}, el('button', { onclick: () => findAddress(q) }, '📍', el('span', { textContent: `Find "${q}" as an address` }))));
 }
 
 // Submitting the search opens the best matching place; with no match the text is looked up as an address.

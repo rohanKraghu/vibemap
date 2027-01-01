@@ -52,6 +52,7 @@ Everything on the map comes from `places.json`. One entry:
 - `city`: `boston`, `nyc`, `sf`, `sv`, `seattle`, `la`, `austin`, `london`, `paris` or `bangalore`
 - `source`: a public page that confirms the address or the announcement
 - `opens`: only for sites that are not open yet; remove it once they open
+- `id`: only when you rename a place. Set it to the old name (and never change it again) so visitors' stars and notes stay attached
 - `unconfirmed`: `true` when the address or move-in rests on a directory or an unconfirmed report; remove it once confirmed
 - `valuation` (billions of USD, private companies) or `marketCap` (billions of USD, public companies), `program` (for fellowships), `jobs` and `events` (links) are optional
 
