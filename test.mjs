@@ -41,7 +41,7 @@ for (const p of places) {
 console.log(`ok: ${places.length} places`);
 
 // Bubble spreading: a pile of circles ends up overlap-free, and a lone circle stays on its anchor.
-const { spread } = await import('./spread.mjs');
+const { spread, walk, walkLink } = await import('./spread.mjs');
 const pile = Array.from({ length: 25 }, (_, i) => ({ ax: 300 + (i % 4) * 9, ay: 300 + (i % 3) * 7, r: 15 + (i % 5) * 6 }));
 const out = spread([...pile, { ax: 2000, ay: 2000, r: 20 }]);
 let worst = 0;
@@ -49,3 +49,13 @@ pile.forEach((a, i) => pile.forEach((b, j) => { if (i < j) worst = Math.max(wors
 assert(worst < 1, `bubbles still overlap by ${worst.toFixed(1)}px`);
 assert.deepEqual(out.at(-1), { x: 2000, y: 2000 }, 'a lone bubble must not move');
 console.log(`ok: bubbles spread (worst overlap ${Math.max(0, worst).toFixed(2)}px)`);
+
+// Walking route: every star is visited, nearest first, from the pin when there is one, and never more than 11 stops.
+const A = { lat: 0, lng: 1 }, B = { lat: 0, lng: 3 }, C = { lat: 0, lng: 2 }, pin = { lat: 0, lng: 0 };
+assert.deepEqual(walk([B, A], pin), [pin, A, B], 'a pin and two stars must give three stops, both stars included');
+assert.deepEqual(walk([A, B, C]), [A, C, B], 'without a pin the walk starts at the first star and goes to the nearest next');
+assert.equal(walk(Array.from({ length: 15 }, (_, i) => ({ lat: 0, lng: i }))).length, 11, 'a route is capped at 11 stops');
+const via = stops => new URL(walkLink(stops)).searchParams.get('waypoints');
+assert.equal(via(walk([B, A], pin)), '0,1', 'with a pin and two stars the first star must be a stop on the way');
+assert.equal(via([A, B]), null, 'two stops need no stop in between');
+console.log('ok: walking route');

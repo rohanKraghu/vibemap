@@ -16,3 +16,21 @@ export function spread(nodes, rounds = 120) {
   }
   return at;
 }
+
+// Order places into one walk: start at `from` if given (else the first place), then always go to the nearest one left.
+// Returns at most 11 stops, the most a Google Maps directions link takes (start, end and 9 in between).
+export function walk(places, from) {
+  const left = [...places], stops = from ? [from] : left.splice(0, 1);
+  while (left.length && stops.length < 11) {
+    const at = stops.at(-1), next = left.reduce((a, b) => Math.hypot(a.lat - at.lat, a.lng - at.lng) < Math.hypot(b.lat - at.lat, b.lng - at.lng) ? a : b);
+    stops.push(left.splice(left.indexOf(next), 1)[0]);
+  }
+  return stops;
+}
+
+// A Google Maps walking-directions link through the stops, in order.
+export function walkLink(stops) {
+  const at = p => p.lat + ',' + p.lng;
+  return 'https://www.google.com/maps/dir/?' + new URLSearchParams({ api: 1, travelmode: 'walking', origin: at(stops[0]), destination: at(stops.at(-1)),
+    ...(stops.length > 2 && { waypoints: stops.slice(1, -1).map(at).join('|') }) });
+}

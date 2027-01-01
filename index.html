@@ -129,7 +129,7 @@
 <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"
   integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
 <script type="module">
-import { spread } from './spread.mjs';
+import { spread, walk, walkLink } from './spread.mjs';
 const REPO = 'rohanKraghu/vibemap';
 const CATS = { // id: [label, colour]
   startup:    ['Startups & AI labs', '#D55E00'],
@@ -344,15 +344,10 @@ function renderList() {
   $('summary').textContent = `${rows.length} ${rows.length === 1 ? 'place' : 'places'} ${title}`;
   // Starred places in the list become one walking route in Google Maps: nearest next, starting from the pin if there is one.
   // shortcut: Google Maps takes at most 9 stops between start and end, so the route covers the first 10 or 11 stars; no split into days.
-  const left = rows.map(r => r[0]).filter(p => fav.has(key(p))), stops = origin ? [{ lat: origin.lat, lng: origin.lng }] : left.splice(0, 1);
-  while (left.length && stops.length < 11) {
-    const at = stops.at(-1), next = left.reduce((a, b) => Math.hypot(a.lat - at.lat, a.lng - at.lng) < Math.hypot(b.lat - at.lat, b.lng - at.lng) ? a : b);
-    stops.push(left.splice(left.indexOf(next), 1)[0]);
-  }
-  const ll2 = p => p.lat + ',' + p.lng, n = stops.length - (origin ? 1 : 0);
+  const stops = walk(rows.map(r => r[0]).filter(p => fav.has(key(p))), origin), n = stops.length - (origin ? 1 : 0);
   $('route').hidden = n < 2;
   $('route').textContent = `Walk my ${n} stars`;
-  if (n >= 2) $('route').href = 'https://www.google.com/maps/dir/?' + new URLSearchParams({ api: 1, travelmode: 'walking', origin: ll2(stops[0]), destination: ll2(stops.at(-1)), ...(n > 2 && { waypoints: stops.slice(1, -1).map(ll2).join('|') }) });
+  if (n >= 2) $('route').href = walkLink(stops);
   $('list').replaceChildren(...rows.map(([p, d]) => el('li', {}, el('button', { onclick: () => show(p, true) },
     dot(p.cat, p.opens),
     el('span', {}, p.name + (fav.has(key(p)) ? ' ★' : '') + (seen.has(key(p)) ? ' ✓' : ''), el('small', { textContent:
